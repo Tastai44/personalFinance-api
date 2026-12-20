@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PersonalFinance.API/PersonalFinance.API.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PersonalFinance.IntegrationTests/PersonalFinance.IntegrationTests.csproj" />
+    <Project Path="tests/PersonalFinance.UnitTests/PersonalFinance.UnitTests.csproj" />
+  </Folder>
+</Solution>
