@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.API.Data;
+using PersonalFinance.API.Data.Seed;
 using PersonalFinance.API.Exceptions;
 using PersonalFinance.API.Models.DTOs.Requests;
 using PersonalFinance.API.Models.DTOs.Responses;
@@ -44,12 +45,13 @@ public sealed class AuthService(
         };
         user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         db.Users.Add(user);
+        db.Categories.AddRange(DefaultCategories.CreateFor(user.Id));
 
         var response = IssueTokens(user);
 
         try
         {
-            // User and refresh token are inserted in one database transaction.
+            // User, default categories and refresh token: one transaction, all or nothing.
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (ex.IsUniqueViolation())

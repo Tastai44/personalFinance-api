@@ -14,4 +14,9 @@ public static class CommonRules
         rule.NotEmpty()
             .Matches("^[A-Z]{3}$")
             .WithMessage("Currency must be a three-letter ISO 4217 code in upper case, for example AUD.");
+
+    /// <summary>Optional: null passes, anything else must look like #1A2B3C.</summary>
+    public static IRuleBuilderOptions<T, string?> HexColor<T>(this IRuleBuilder<T, string?> rule) =>
+        rule.Matches("^#[0-9A-Fa-f]{6}$")
+            .WithMessage("Color must be a hex value such as #1A2B3C.");
 }

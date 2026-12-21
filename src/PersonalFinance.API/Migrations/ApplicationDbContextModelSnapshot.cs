@@ -92,6 +92,69 @@ namespace PersonalFinance.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("icon");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_categories");
+
+                    b.HasAlternateKey("Id", "UserId")
+                        .HasName("ak_categories_id_user_id");
+
+                    b.HasIndex("UserId", "Type", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categories_user_id_type_name")
+                        .HasFilter("is_archived = false");
+
+                    b.ToTable("categories", "finance");
+                });
+
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -211,6 +274,16 @@ namespace PersonalFinance.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_accounts_users_user_id");
+                });
+
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Category", b =>
+                {
+                    b.HasOne("PersonalFinance.API.Models.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_categories_users_user_id");
                 });
 
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.RefreshToken", b =>
