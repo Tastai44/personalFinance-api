@@ -38,7 +38,8 @@ public static class ServiceCollectionExtensions
             {
                 throw new InvalidOperationException(
                     "Connection string 'DefaultConnection' is not configured. " +
-                    "Set it with: dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<value>\"");
+                    "Development reads it from appsettings.Development.json; " +
+                    "elsewhere, set the ConnectionStrings__DefaultConnection environment variable.");
             }
 
             options

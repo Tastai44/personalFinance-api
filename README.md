@@ -5,21 +5,34 @@ Built with ASP.NET Core (.NET 10 LTS), EF Core and Supabase PostgreSQL.
 
 ## Prerequisites
 - .NET SDK 10 (pinned in `global.json`)
-- Docker Desktop (integration tests start a throwaway Postgres container)
+- Docker Desktop (runs the local database, and a throwaway one for the integration tests)
 
 ## First-time setup
 
 ```bash
 dotnet tool restore                      # installs the pinned dotnet-ef CLI
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<supabase session-pooler connection string>" --project src/PersonalFinance.API
 dotnet user-secrets set "Jwt:SigningKey" "<random string, 32+ characters>" --project src/PersonalFinance.API
+docker compose up -d --wait db           # local Postgres on port 5434
 dotnet ef database update --project src/PersonalFinance.API
 dotnet run --project src/PersonalFinance.API --launch-profile https
 ```
 
 Swagger UI: https://localhost:7180/swagger · Health: https://localhost:7180/health
 
+### Local database
+`dotnet run` and `dotnet ef` use the Docker database set in `appsettings.Development.json`, never Supabase.
+
+- Start it: `docker compose up -d --wait db`
+- Stop it and keep the data: `docker compose stop db`
+- Start again from empty: `docker compose down --volumes`, then start it and run `dotnet ef database update` again
+
+**Do not put a Supabase connection string in the `ConnectionStrings:DefaultConnection` user secret.** User secrets
+override `appsettings.Development.json`, so local runs would write to the real database. To remove one:
+`dotnet user-secrets remove "ConnectionStrings:DefaultConnection" --project src/PersonalFinance.API`
+
 ### Supabase connection string
+Only deployments need this. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 In Supabase, open **Connect → Session pooler** and convert the URI to Npgsql format:
 
 ```
@@ -40,12 +53,17 @@ authentication and must be the only way into the data.
 dotnet test
 ```
 
+The integration tests start their own empty Postgres container and remove it afterwards. They use neither
+the local database above nor Supabase.
+
 ## Migrations
 
 ```bash
 dotnet ef migrations add <Name> --project src/PersonalFinance.API --output-dir Migrations
 dotnet ef database update --project src/PersonalFinance.API
 ```
+
+This updates the local database. Supabase gets its migrations during a release; see the deployment guide.
 
 Never edit a migration that has already been applied to a shared database. Add a new one instead.
 

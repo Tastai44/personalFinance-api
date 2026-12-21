@@ -1,5 +1,6 @@
-# A production-like run on your own machine, with its own database. It never touches Supabase.
-#   docker compose up --build        then open http://localhost:8080/health
+# Everything here runs on your own machine, with its own database. It never touches Supabase.
+#   docker compose up -d --wait db   only the database, for "dotnet run" and "dotnet ef"
+#   docker compose up --build        a production-like run; then open http://localhost:8080/health
 #   docker compose down --volumes    stops everything and deletes the local data
 name: personal-finance
 
@@ -8,6 +9,9 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: local-only
+    ports:
+      # Reachable from this computer only. 5434 avoids a clash with Postgres on the usual 5432.
+      - "127.0.0.1:5434:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
