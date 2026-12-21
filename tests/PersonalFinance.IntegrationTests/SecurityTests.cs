@@ -25,7 +25,7 @@ public class SecurityTests(ApiFactory factory)
     [Fact]
     public async Task EveryEndpoint_ExceptTheListedOnes_RejectsAnonymousCallers()
     {
-        string[] publicRoutes = ["api/auth/register", "api/auth/login", "api/auth/refresh", "api/auth/logout", "/health"];
+        string[] publicRoutes = ["api/auth/register", "api/auth/login", "api/auth/refresh", "api/auth/logout", "/health", "/health/live"];
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(e => !publicRoutes.Contains(e.RoutePattern.RawText))
@@ -114,5 +114,43 @@ public class SecurityTests(ApiFactory factory)
         await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(auth.User.Email, AuthTestExtensions.DefaultPassword));
 
         Assert.True((await tokens.AsNoTracking().SingleAsync()).ExpiresAt > DateTime.UtcNow);
+    }
+
+    [Theory]
+    [InlineData(0, HttpStatusCode.TooManyRequests)] // not behind a proxy: a made-up header changes nothing
+    [InlineData(1, HttpStatusCode.Unauthorized)] // behind a proxy: a different client has its own limit
+    public async Task RateLimit_TrustsForwardedAddressesOnlyBehindAProxy(int proxyCount, HttpStatusCode expectedForSecondClient)
+    {
+        using var app = factory.WithWebHostBuilder(b => b
+            .UseSetting("ReverseProxy:ProxyCount", proxyCount.ToString())
+            .UseSetting("RateLimiting:AuthPermitsPerMinute", "1"));
+        var client = app.CreateClient();
+
+        async Task<HttpStatusCode> LoginFrom(string forwardedFor)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent.Create(new LoginRequest("nobody@example.com", "password"))
+            };
+            request.Headers.Add("X-Forwarded-For", forwardedFor);
+            return (await client.SendAsync(request)).StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginFrom("203.0.113.1"));
+        Assert.Equal(expectedForSecondClient, await LoginFrom("203.0.113.2"));
+
+        // The proxy appends the real address on the right; what the client invented on the left is ignored.
+        Assert.Equal(HttpStatusCode.TooManyRequests, await LoginFrom("198.51.100.99, 203.0.113.1"));
+    }
+
+    [Fact]
+    public async Task Liveness_StaysHealthy_WhenTheDatabaseIsDown()
+    {
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting(
+            "ConnectionStrings:DefaultConnection", "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=2"));
+        var client = app.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health")).StatusCode);
     }
 }

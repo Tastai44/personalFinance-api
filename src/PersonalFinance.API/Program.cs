@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpLogging;
 using PersonalFinance.API.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,7 +17,8 @@ builder.Services
     .AddDatabase()
     .AddApiDefaults(builder.Configuration)
     .AddSecurity()
-    .AddApplicationServices();
+    .AddApplicationServices()
+    .AddHosting();
 
 var app = builder.Build();
 
@@ -24,7 +27,13 @@ var app = builder.Build();
 //    ORDER MATTERS: each middleware wraps everything registered after it.
 // ---------------------------------------------------------------------------
 
-// Outermost: catches any unhandled exception further down the pipeline and
+// First, so that everything after it sees the real client address and scheme.
+app.UseForwardedHeaders();
+
+// Outside the exception handler, so it logs the final status code.
+app.UseHttpLogging();
+
+// Catches any unhandled exception further down the pipeline and
 // turns it into a safe ProblemDetails (RFC 7807) response via GlobalExceptionHandler.
 app.UseExceptionHandler();
 
@@ -62,8 +71,13 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// Liveness + database connectivity check. Returns "Healthy" (200) or "Unhealthy" (503).
-app.MapHealthChecks("/health").AllowAnonymous();
+// Ready for traffic? Checks the database: "Healthy" (200) or "Unhealthy" (503).
+app.MapHealthChecks("/health").AllowAnonymous().WithHttpLogging(HttpLoggingFields.None);
+
+// Is the process alive? Runs no checks: restarting this app would not repair a database outage.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
+    .AllowAnonymous()
+    .WithHttpLogging(HttpLoggingFields.None);
 
 app.Run();
 

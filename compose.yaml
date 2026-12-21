@@ -1,0 +1,42 @@
+# A production-like run on your own machine, with its own database. It never touches Supabase.
+#   docker compose up --build        then open http://localhost:8080/health
+#   docker compose down --volumes    stops everything and deletes the local data
+name: personal-finance
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  # Runs once and stops. The API starts only if this succeeds.
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      ConnectionStrings__DefaultConnection: &connection Host=db;Database=postgres;Username=postgres;Password=local-only
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      ConnectionStrings__DefaultConnection: *connection
+      # Only for this local setup. Never reuse it for a real deployment.
+      Jwt__SigningKey: local-compose-only-signing-key-0123456789
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

@@ -49,6 +49,10 @@ dotnet ef database update --project src/PersonalFinance.API
 
 Never edit a migration that has already been applied to a shared database. Add a new one instead.
 
+## Deployment
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). To run the production setup locally: `docker compose up --build`.
+
 ## API overview
 
 Every endpoint except register, login, refresh and logout needs an `Authorization: Bearer <accessToken>` header.

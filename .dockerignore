@@ -1,0 +1,10 @@
+# Start from nothing, then allow only what the build needs. Secrets and local
+# files can then never end up in an image by accident.
+*
+!global.json
+!dotnet-tools.json
+!src
+**/bin
+**/obj
+**/appsettings.Development.json
+**/*.user
