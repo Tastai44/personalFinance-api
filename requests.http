@@ -1,0 +1,67 @@
+# Walkthrough: run the requests from top to bottom.
+# Works in Visual Studio 2022+ and in VS Code with the "REST Client" extension.
+@host = https://localhost:7180
+
+### 1. Register (use a new email each time; after that, use login)
+# @name auth
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "demo@example.com", "password": "correct-horse-battery", "displayName": "Demo", "baseCurrency": "AUD" }
+
+### 2. Create two accounts
+# @name everyday
+POST {{host}}/api/accounts
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Everyday", "type": "Everyday", "currency": "AUD", "openingBalance": 1000 }
+
+###
+# @name savings
+POST {{host}}/api/accounts
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Savings", "type": "Savings", "currency": "AUD", "openingBalance": 0 }
+
+### 3. Create a category to spend on
+# @name pets
+POST {{host}}/api/categories
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Pets", "type": "Expense", "color": "#8D6E63" }
+
+### 4. Budget for it
+POST {{host}}/api/budgets
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "categoryId": "{{pets.response.body.$.id}}", "year": 2026, "month": 12, "amount": 100, "currency": "AUD" }
+
+### 5. Spend 90 of the 100
+POST {{host}}/api/transactions
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "accountId": "{{everyday.response.body.$.id}}", "categoryId": "{{pets.response.body.$.id}}", "type": "Expense", "amount": 90, "transactionDate": "2026-12-20", "description": "Vet" }
+
+### 6. Move money to savings
+POST {{host}}/api/transfers
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "fromAccountId": "{{everyday.response.body.$.id}}", "toAccountId": "{{savings.response.body.$.id}}", "amount": 200, "transactionDate": "2026-12-20" }
+
+### 7. The budget is now at 90% (Warning)
+GET {{host}}/api/budgets?year=2026&month=12
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+
+### 8. Expenses are 90: the transfer is not counted
+GET {{host}}/api/reports/monthly-summary?year=2026&month=12
+Authorization: Bearer {{auth.response.body.$.accessToken}}
+
+### 9. Everyday 710, Savings 200, net worth 910
+GET {{host}}/api/reports/account-balances
+Authorization: Bearer {{auth.response.body.$.accessToken}}

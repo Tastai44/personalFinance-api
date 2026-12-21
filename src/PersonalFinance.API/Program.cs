@@ -2,6 +2,10 @@ using PersonalFinance.API.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Our largest valid request is a few KB; the default limit is 30 MB. Must be set in code:
+// Kestrel ignores "Limits" in appsettings.json.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+
 // ---------------------------------------------------------------------------
 // 1. Register services (dependency injection container)
 //    The details live in Extensions/ServiceCollectionExtensions.cs so this file

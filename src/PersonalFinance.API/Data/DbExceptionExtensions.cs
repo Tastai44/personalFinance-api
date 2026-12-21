@@ -18,4 +18,11 @@ public static class DbExceptionExtensions
         {
             SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation
         };
+
+    /// <summary>
+    /// True when text contained a NUL character (\u0000). It is valid in JSON, but Postgres cannot
+    /// store it. Checking here covers every text field and search, including future ones.
+    /// </summary>
+    public static bool IsInvalidText(this Exception exception) =>
+        exception.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.CharacterNotInRepertoire };
 }

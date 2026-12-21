@@ -74,7 +74,13 @@ public static class ServiceCollectionExtensions
         // Enums travel as text ("Savings"), and numbers are refused, so 99 is not a valid type.
         // MVC and the OpenAPI generator read two different JSON settings, hence both lines.
         var enumConverter = new JsonStringEnumConverter(allowIntegerValues: false);
-        mvc.AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(enumConverter));
+        mvc.AddJsonOptions(options =>
+        {
+            options.JsonSerializerOptions.Converters.Add(enumConverter);
+
+            // The default messages name our C# types. The error key still says which field was wrong.
+            options.AllowInputFormatterExceptionMessages = false;
+        });
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(enumConverter));
 
         services.AddValidatorsFromAssemblyContaining<Program>();

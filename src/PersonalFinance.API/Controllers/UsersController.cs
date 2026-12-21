@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using PersonalFinance.API.Extensions;
 using PersonalFinance.API.Models.DTOs.Requests;
 using PersonalFinance.API.Models.DTOs.Responses;
 using PersonalFinance.API.Services.Interfaces;
@@ -28,6 +30,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
 
     /// <summary>Changes the password and ends every session, including this one.</summary>
     [HttpPut("password")]
+    [EnableRateLimiting(SecurityExtensions.AuthRateLimitPolicy)] // a stolen token must not allow unlimited guesses
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)

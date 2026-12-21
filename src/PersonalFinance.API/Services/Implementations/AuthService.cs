@@ -89,6 +89,12 @@ public sealed class AuthService(
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         }
 
+        // Expired tokens are useless, even for spotting theft. Without this the table only grows.
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        await db.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.ExpiresAt <= now)
+            .ExecuteDeleteAsync(cancellationToken);
+
         var response = IssueTokens(user);
         await db.SaveChangesAsync(cancellationToken);
         return response;

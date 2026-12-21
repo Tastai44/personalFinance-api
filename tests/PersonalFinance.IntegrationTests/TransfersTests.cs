@@ -38,6 +38,10 @@ public class TransfersTests(ApiFactory factory) : IAsyncLifetime
         var transfer = await CreateAsync(250m);
 
         Assert.Equal((750m, 350m), await BalancesAsync());
+        var fetched = await _client.GetAsync<TransferResponse>($"/api/transfers/{transfer.Id}");
+        Assert.Equal(
+            (transfer.Id, _everyday, _savings, 250m),
+            (fetched.Id, fetched.FromAccountId, fetched.ToAccountId, fetched.Amount));
         var legs = (await ListAsync()).Items;
         Assert.Equal([TransactionType.TransferOut, TransactionType.TransferIn], legs.Select(t => t.Type).Order());
         Assert.All(legs, t => Assert.Equal((transfer.Id, 250m, null), (t.TransferId, t.Amount, t.CategoryId)));

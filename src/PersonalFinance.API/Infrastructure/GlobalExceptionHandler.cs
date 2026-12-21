@@ -56,6 +56,24 @@ internal sealed class GlobalExceptionHandler(
                 Detail = "The data was changed by another request. Reload it and try again."
             };
         }
+        else if (exception is BadHttpRequestException badRequest)
+        {
+            // Raised by the web server itself, for example 413 when the body is too large.
+            problem = new ProblemDetails
+            {
+                Status = badRequest.StatusCode,
+                Title = "The request could not be read."
+            };
+        }
+        else if (exception.IsInvalidText())
+        {
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Bad Request",
+                Detail = "Text cannot contain NUL characters."
+            };
+        }
         else
         {
             logger.LogError(

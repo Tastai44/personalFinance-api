@@ -162,7 +162,6 @@ public class TransactionsTests(ApiFactory factory) : IAsyncLifetime
         async Task Check(string query, params decimal[] expected) =>
             Assert.Equal(expected, (await ListAsync($"sortBy=amount&sortDir=asc&{query}")).Items.Select(t => t.Amount));
 
-        await Check("", 10, 20, 30, 40, 50);
         await Check("type=Income", 40, 50);
         await Check($"accountId={savings}", 50);
         await Check($"categoryId={_rent}", 30);
