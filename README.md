@@ -11,6 +11,7 @@ ASP.NET Core (.NET 10 LTS) REST API with EF Core and Supabase PostgreSQL.
 ```bash
 dotnet tool restore                      # installs the pinned dotnet-ef CLI
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<supabase session-pooler connection string>" --project src/PersonalFinance.API
+dotnet user-secrets set "Jwt:SigningKey" "<random string, 32+ characters>" --project src/PersonalFinance.API
 dotnet ef database update --project src/PersonalFinance.API
 dotnet run --project src/PersonalFinance.API --launch-profile https
 ```

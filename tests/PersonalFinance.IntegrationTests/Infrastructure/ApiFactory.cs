@@ -25,6 +25,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         // Overrides whatever is in appsettings / user-secrets: tests never touch Supabase.
         builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
+
+        // A throwaway key, and a high limit because every test shares one "IP address".
+        builder.UseSetting("Jwt:SigningKey", "integration-tests-only-signing-key-0123456789");
+        builder.UseSetting("RateLimiting:AuthPermitsPerMinute", "10000");
     }
 
     public async Task InitializeAsync()

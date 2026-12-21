@@ -28,6 +28,9 @@ public class FoundationTests(ApiFactory factory)
     [Fact]
     public async Task UnknownRoute_ReturnsProblemDetails404()
     {
+        // Deny by default: anonymous callers get 401 even for unknown routes, so log in first.
+        await _client.AuthenticateAsNewUserAsync();
+
         var response = await _client.GetAsync("/api/does-not-exist");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

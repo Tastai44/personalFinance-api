@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using PersonalFinance.API.Exceptions;
 
 namespace PersonalFinance.API.Infrastructure;
 
 /// <summary>
-/// Last-resort handler for exceptions nobody else caught.
-/// Logs the full exception server-side, but returns a generic ProblemDetails
-/// body to the client: stack traces, SQL and connection details must never leak.
+/// Converts exceptions to ProblemDetails.
+/// Expected failures (AppException) keep their status and message.
+/// Anything else is a bug: the full exception is logged, and the client gets a generic
+/// 500, because stack traces, SQL and connection details must never leak.
 /// </summary>
 internal sealed class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
@@ -17,24 +19,46 @@ internal sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        logger.LogError(
-            exception,
-            "Unhandled exception while processing {Method} {Path}",
-            httpContext.Request.Method,
-            httpContext.Request.Path);
+        ProblemDetails problem;
 
-        httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        if (exception is AppException appException)
+        {
+            logger.LogInformation(
+                "Request {Method} {Path} rejected with {StatusCode}: {Reason}",
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                appException.StatusCode,
+                appException.Message);
+
+            problem = new ProblemDetails
+            {
+                Status = appException.StatusCode,
+                Title = appException.Title,
+                Detail = appException.Message
+            };
+        }
+        else
+        {
+            logger.LogError(
+                exception,
+                "Unhandled exception while processing {Method} {Path}",
+                httpContext.Request.Method,
+                httpContext.Request.Path);
+
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status500InternalServerError,
+                Title = "An unexpected error occurred.",
+                Detail = "Please try again later. If the problem persists, report the traceId."
+            };
+        }
+
+        httpContext.Response.StatusCode = problem.Status.Value;
 
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = StatusCodes.Status500InternalServerError,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.6.1",
-                Title = "An unexpected error occurred.",
-                Detail = "Please try again later. If the problem persists, report the traceId."
-            }
+            ProblemDetails = problem
         });
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PersonalFinance.API.Models.Entities;
 
 namespace PersonalFinance.API.Data;
 
@@ -6,7 +7,9 @@ namespace PersonalFinance.API.Data;
 /// The EF Core unit of work for the application.
 /// Services use this directly (no repository layer): each DbSet&lt;T&gt; already is a repository.
 /// </summary>
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
+public class ApplicationDbContext(
+    DbContextOptions<ApplicationDbContext> options,
+    TimeProvider timeProvider) : DbContext(options)
 {
     /// <summary>
     /// All tables live in this schema, NOT in Supabase's "public" schema,
@@ -14,7 +17,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     /// </summary>
     public const string Schema = "finance";
 
-    // DbSets are added phase by phase, e.g. Phase 2: public DbSet<User> Users => Set<User>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,5 +28,36 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         // so entity rules (keys, lengths, indexes, constraints) live next to each other
         // instead of in one giant OnModelCreating method.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+    }
+
+    // Both the sync and async SaveChanges overloads end up in these two methods.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SetAuditTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        SetAuditTimestamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void SetAuditTimestamps()
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        foreach (var entry in ChangeTracker.Entries<IAuditable>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAt = now;
+                entry.Entity.UpdatedAt = now;
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = now;
+            }
+        }
     }
 }

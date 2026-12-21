@@ -1,12 +1,17 @@
+using FluentValidation;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.API.Data;
 using PersonalFinance.API.Infrastructure;
+using PersonalFinance.API.Models.Entities;
+using PersonalFinance.API.Services.Implementations;
+using PersonalFinance.API.Services.Interfaces;
 
 namespace PersonalFinance.API.Extensions;
 
 /// <summary>
 /// Groups service registrations by concern so Program.cs stays short.
-/// Each phase adds a new method here (AddAuthentication, AddApplicationServices, ...).
+/// Authentication, authorization and rate limiting are in SecurityExtensions.
 /// </summary>
 public static class ServiceCollectionExtensions
 {
@@ -17,6 +22,9 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddDatabase(this IServiceCollection services)
     {
+        // Injected instead of calling DateTime.UtcNow so tests can control the clock.
+        services.AddSingleton(TimeProvider.System);
+
         // The (serviceProvider, options) overload reads the connection string lazily,
         // when a DbContext is first created, rather than at startup. That lets the
         // integration tests swap in a throwaway Postgres container's connection string.
@@ -49,14 +57,22 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers controllers, OpenAPI, ProblemDetails error handling and CORS.
+    /// Registers controllers, validation, OpenAPI, ProblemDetails error handling and CORS.
     /// </summary>
     public static IServiceCollection AddApiDefaults(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddControllers();
+        services.AddControllers(options =>
+        {
+            options.Filters.Add<FluentValidationFilter>();
+
+            // Otherwise MVC adds its own "field is required" errors for non-nullable strings
+            // before our validators run. One source of validation rules is enough.
+            options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+        });
+        services.AddValidatorsFromAssemblyContaining<Program>();
 
         // Built-in OpenAPI document generation (.NET 9+). Swagger UI only renders it.
-        services.AddOpenApi();
+        services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 
         // Standard RFC 7807 error bodies; also adds a traceId to every error response.
         services.AddProblemDetails();
@@ -72,6 +88,22 @@ public static class ServiceCollectionExtensions
                 .AllowAnyHeader()
                 .AllowAnyMethod());
         });
+
+        return services;
+    }
+
+    /// <summary>Registers the application's own services (business logic).</summary>
+    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    {
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, CurrentUser>();
+
+        services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+        services.AddSingleton<ITokenService, TokenService>();
+
+        // Scoped = one instance per HTTP request, the same lifetime as the DbContext they use.
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserService, UserService>();
 
         return services;
     }

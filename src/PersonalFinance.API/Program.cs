@@ -9,7 +9,9 @@ var builder = WebApplication.CreateBuilder(args);
 // ---------------------------------------------------------------------------
 builder.Services
     .AddDatabase()
-    .AddApiDefaults(builder.Configuration);
+    .AddApiDefaults(builder.Configuration)
+    .AddSecurity()
+    .AddApplicationServices();
 
 var app = builder.Build();
 
@@ -29,7 +31,7 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     // Serves the OpenAPI document at /openapi/v1.json ...
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 
     // ... and the interactive Swagger UI at /swagger, which reads that document.
     app.UseSwaggerUI(options =>
@@ -47,12 +49,17 @@ app.UseHttpsRedirection();
 
 app.UseCors(ServiceCollectionExtensions.CorsPolicyName);
 
-// Phase 2 adds app.UseAuthentication() and app.UseAuthorization() here.
+app.UseRateLimiter();
+
+// Authentication = who are you? (validates the JWT and fills HttpContext.User)
+// Authorization  = may you do this? (needs the first answer, so it comes second)
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 
 // Liveness + database connectivity check. Returns "Healthy" (200) or "Unhealthy" (503).
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.Run();
 
