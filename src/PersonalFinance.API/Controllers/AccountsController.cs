@@ -9,7 +9,9 @@ namespace PersonalFinance.API.Controllers;
 [ApiController]
 [Route("api/accounts")]
 [Authorize]
-public sealed class AccountsController(IAccountService accountService) : ControllerBase
+public sealed class AccountsController(
+    IAccountService accountService,
+    ITransactionService transactionService) : ControllerBase
 {
     /// <summary>Lists your accounts by name. Archived accounts are left out by default.</summary>
     [HttpGet]
@@ -48,6 +50,7 @@ public sealed class AccountsController(IAccountService accountService) : Control
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await accountService.DeleteAsync(id, cancellationToken);
@@ -72,5 +75,25 @@ public sealed class AccountsController(IAccountService accountService) : Control
     {
         await accountService.SetArchivedAsync(id, isArchived: false, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>The balance at the end of a day, or including all transactions if no date is given.</summary>
+    [HttpGet("{id:guid}/balance")]
+    [ProducesResponseType<AccountBalanceResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AccountBalanceResponse>> GetBalance(
+        Guid id, CancellationToken cancellationToken, [FromQuery] DateOnly? asOf = null) =>
+        Ok(await accountService.GetBalanceAsync(id, asOf, cancellationToken));
+
+    /// <summary>The account's history. Takes the same filters as /api/transactions.</summary>
+    [HttpGet("{id:guid}/transactions")]
+    [ProducesResponseType<PagedResponse<TransactionResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PagedResponse<TransactionResponse>>> GetTransactions(
+        Guid id, [FromQuery] TransactionQuery query, CancellationToken cancellationToken)
+    {
+        await accountService.GetAsync(id, cancellationToken); // 404 if it is not the user's account
+        return Ok(await transactionService.GetPageAsync(query with { AccountId = id }, cancellationToken));
     }
 }

@@ -19,4 +19,19 @@ public static class CommonRules
     public static IRuleBuilderOptions<T, string?> HexColor<T>(this IRuleBuilder<T, string?> rule) =>
         rule.Matches("^#[0-9A-Fa-f]{6}$")
             .WithMessage("Color must be a hex value such as #1A2B3C.");
+
+    /// <summary>Greater than zero, and fits numeric(19,4) without rounding.</summary>
+    public static IRuleBuilderOptions<T, decimal> MoneyAmount<T>(this IRuleBuilder<T, decimal> rule) =>
+        rule.GreaterThan(0).PrecisionScale(19, 4, ignoreTrailingZeros: true);
+
+    /// <summary>
+    /// No future dates, so a balance always describes money that has really moved.
+    /// The extra day is for users ahead of UTC: Sydney reaches tomorrow hours before UTC does.
+    /// </summary>
+    public static IRuleBuilderOptions<T, DateOnly> PastOrPresentDate<T>(
+        this IRuleBuilder<T, DateOnly> rule, TimeProvider timeProvider) =>
+        rule
+            .Must(date => date >= new DateOnly(1900, 1, 1)
+                && date <= DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime).AddDays(1))
+            .WithMessage("The date is required, must be 1900 or later, and cannot be in the future.");
 }

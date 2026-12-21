@@ -201,6 +201,101 @@ namespace PersonalFinance.API.Migrations
                     b.ToTable("refresh_tokens", "finance");
                 });
 
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Transaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateOnly>("TransactionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("transaction_date");
+
+                    b.Property<Guid?>("TransferGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_group_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transactions");
+
+                    b.HasIndex("TransferGroupId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transactions_transfer_group_id_type");
+
+                    b.HasIndex("UserId", "TransactionDate")
+                        .HasDatabaseName("ix_transactions_user_id_transaction_date");
+
+                    b.HasIndex("AccountId", "UserId", "TransactionDate")
+                        .HasDatabaseName("ix_transactions_account_id_user_id_transaction_date");
+
+                    b.HasIndex("CategoryId", "UserId", "TransactionDate")
+                        .HasDatabaseName("ix_transactions_category_id_user_id_transaction_date");
+
+                    b.ToTable("transactions", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_transactions_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_transactions_currency", "currency ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("ck_transactions_transfer_shape", "(type IN ('Income', 'Expense') AND category_id IS NOT NULL AND transfer_group_id IS NULL) OR (type IN ('TransferOut', 'TransferIn') AND category_id IS NULL AND transfer_group_id IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -296,6 +391,28 @@ namespace PersonalFinance.API.Migrations
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Transaction", b =>
+                {
+                    b.HasOne("PersonalFinance.API.Models.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId", "UserId")
+                        .HasPrincipalKey("Id", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transactions_accounts_account_id_user_id");
+
+                    b.HasOne("PersonalFinance.API.Models.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId", "UserId")
+                        .HasPrincipalKey("Id", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_categories_category_id_user_id");
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.User", b =>

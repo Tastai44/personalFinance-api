@@ -8,4 +8,14 @@ public static class DbExceptionExtensions
     /// <summary>True when Postgres rejected the save because of a unique index.</summary>
     public static bool IsUniqueViolation(this DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    /// <summary>
+    /// True when a row is still referenced, or refers to a row that is gone.
+    /// Postgres 18 reports the first case with its own code.
+    /// </summary>
+    public static bool IsForeignKeyViolation(this DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation
+        };
 }

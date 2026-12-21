@@ -79,7 +79,15 @@ public sealed class CategoryService(ApplicationDbContext db, ICurrentUser curren
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         db.Categories.Remove(await LoadAsync(id, cancellationToken));
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.IsForeignKeyViolation())
+        {
+            throw new ConflictException("This category is in use and cannot be deleted. Archive it instead.");
+        }
     }
 
     /// <summary>The starting point of EVERY query in this class; see AccountService.</summary>

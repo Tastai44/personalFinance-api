@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PersonalFinance.API.Data;
 using PersonalFinance.API.Exceptions;
 
 namespace PersonalFinance.API.Infrastructure;
@@ -7,6 +9,7 @@ namespace PersonalFinance.API.Infrastructure;
 /// <summary>
 /// Converts exceptions to ProblemDetails.
 /// Expected failures (AppException) keep their status and message.
+/// Simultaneous edits of the same data give a 409.
 /// Anything else is a bug: the full exception is logged, and the client gets a generic
 /// 500, because stack traces, SQL and connection details must never leak.
 /// </summary>
@@ -35,6 +38,22 @@ internal sealed class GlobalExceptionHandler(
                 Status = appException.StatusCode,
                 Title = appException.Title,
                 Detail = appException.Message
+            };
+        }
+        else if (exception is DbUpdateConcurrencyException
+            || exception is DbUpdateException update && update.IsForeignKeyViolation())
+        {
+            // Someone edited or deleted the same data between our read and our save.
+            logger.LogInformation(
+                "Request {Method} {Path} lost a race with another change",
+                httpContext.Request.Method,
+                httpContext.Request.Path);
+
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Conflict",
+                Detail = "The data was changed by another request. Reload it and try again."
             };
         }
         else
