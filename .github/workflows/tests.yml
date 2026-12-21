@@ -1,0 +1,22 @@
+# Builds the solution and runs every test. The integration tests start their own
+# Postgres container (Docker is preinstalled on the runner), so no secrets are needed.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build PersonalFinance.slnx --configuration Release
+      - run: dotnet test PersonalFinance.slnx --configuration Release --no-build
