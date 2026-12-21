@@ -117,6 +117,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITransactionService, TransactionService>();
         services.AddScoped<ITransferService, TransferService>();
         services.AddScoped<IBudgetService, BudgetService>();
+        services.AddScoped<IReportService, ReportService>();
 
         return services;
     }
