@@ -92,6 +92,65 @@ namespace PersonalFinance.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Budget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_budgets");
+
+                    b.HasIndex("CategoryId", "UserId")
+                        .HasDatabaseName("ix_budgets_category_id_user_id");
+
+                    b.HasIndex("UserId", "PeriodStart", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budgets_user_id_period_start_category_id");
+
+                    b.ToTable("budgets", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_budgets_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_budgets_currency", "currency ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("ck_budgets_period_start", "EXTRACT(DAY FROM period_start) = 1");
+                        });
+                });
+
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -369,6 +428,19 @@ namespace PersonalFinance.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_accounts_users_user_id");
+                });
+
+            modelBuilder.Entity("PersonalFinance.API.Models.Entities.Budget", b =>
+                {
+                    b.HasOne("PersonalFinance.API.Models.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId", "UserId")
+                        .HasPrincipalKey("Id", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_budgets_categories_category_id_user_id");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("PersonalFinance.API.Models.Entities.Category", b =>
