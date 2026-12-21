@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using PersonalFinance.API.Data;
 using PersonalFinance.API.Exceptions;
 using PersonalFinance.API.Models.DTOs.Requests;
@@ -53,7 +52,7 @@ public sealed class AuthService(
             // User and refresh token are inserted in one database transaction.
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
         {
             // Two simultaneous registrations both passed the check above; the index stopped the second.
             throw EmailTaken();

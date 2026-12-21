@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -61,7 +62,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddApiDefaults(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddControllers(options =>
+        var mvc = services.AddControllers(options =>
         {
             options.Filters.Add<FluentValidationFilter>();
 
@@ -69,6 +70,13 @@ public static class ServiceCollectionExtensions
             // before our validators run. One source of validation rules is enough.
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
         });
+
+        // Enums travel as text ("Savings"), and numbers are refused, so 99 is not a valid type.
+        // MVC and the OpenAPI generator read two different JSON settings, hence both lines.
+        var enumConverter = new JsonStringEnumConverter(allowIntegerValues: false);
+        mvc.AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(enumConverter));
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(enumConverter));
+
         services.AddValidatorsFromAssemblyContaining<Program>();
 
         // Built-in OpenAPI document generation (.NET 9+). Swagger UI only renders it.
@@ -104,6 +112,7 @@ public static class ServiceCollectionExtensions
         // Scoped = one instance per HTTP request, the same lifetime as the DbContext they use.
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IAccountService, AccountService>();
 
         return services;
     }
