@@ -17,6 +17,9 @@ public sealed class BadRequestException(string message)
 public sealed class UnauthorizedException(string message)
     : AppException(StatusCodes.Status401Unauthorized, "Unauthorized", message);
 
+public sealed class ForbiddenException(string message)
+    : AppException(StatusCodes.Status403Forbidden, "Forbidden", message);
+
 public sealed class NotFoundException(string message)
     : AppException(StatusCodes.Status404NotFound, "Not Found", message);
 

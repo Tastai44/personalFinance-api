@@ -21,7 +21,7 @@ Set these as environment variables or secrets on the host. Two underscores mean 
 | `Jwt__SigningKey` | yes | A new random secret of 32+ characters. **Not** the one from development |
 | `ReverseProxy__ProxyCount` | usually `1` | How many proxies are in front of the app. Leave at `0` only if clients connect directly |
 | `AllowedHosts` | recommended | Your domain, e.g. `api.example.com`. If health checks then fail with 400, the host probes by IP address: add that name too, separated by `;` |
-| `Cors__AllowedOrigins__0` | with a frontend | e.g. `https://app.example.com`; continue with `__1`, `__2` |
+| `Cors__AllowedOrigins__0` | with a frontend | The web app's exact origin, e.g. `https://app.example.com`; continue with `__1`, `__2`. Also used to refuse login/refresh/logout calls from other websites |
 | `ASPNETCORE_HTTP_PORTS` | if the host asks | Defaults to `8080` |
 
 Generate a signing key in PowerShell:
@@ -31,6 +31,11 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 ```
 
 Changing the key later makes every current access token invalid. Clients recover by refreshing.
+
+**Put the web app and the API on the same site.** The refresh token is a `SameSite=Strict` cookie, so
+browsers send it only when both share a registrable domain: `app.example.com` with `api.example.com` works,
+`myapp.vercel.app` with `myapi.onrender.com` does not, and users would be logged out on every page load.
+Platform subdomains such as `*.vercel.app` and `*.onrender.com` each count as their own site, so use your own domain.
 
 **Check `ProxyCount`:** too low, and all users share one login limit. Too high, and a client can fake its
 address and avoid the limit. Most platforms are `1`; a CDN in front adds one.

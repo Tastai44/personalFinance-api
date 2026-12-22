@@ -101,7 +101,10 @@ public static class ServiceCollectionExtensions
             options.AddPolicy(CorsPolicyName, policy => policy
                 .WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
-                .AllowAnyMethod());
+                .AllowAnyMethod()
+                // Lets the browser send the refresh token cookie with cross-origin requests.
+                // Safe only because the origins are an explicit list, never "any".
+                .AllowCredentials());
         });
 
         return services;

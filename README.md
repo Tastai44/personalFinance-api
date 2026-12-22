@@ -75,6 +75,12 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). To run the production setup locall
 
 Every endpoint except register, login, refresh and logout needs an `Authorization: Bearer <accessToken>` header.
 
+**Tokens:** register, login and refresh return the short-lived access token in the body. The refresh token
+is never in a body: it is set as an `HttpOnly; Secure; SameSite=Strict` cookie named `refresh_token`,
+limited to `/api/auth`. Refresh and logout take no body; they read that cookie. A web app keeps the access
+token in memory only and calls `POST /api/auth/refresh` (with `credentials: "include"`) on page load and
+whenever it gets a 401. Requests to `/api/auth/*` from a website outside `Cors:AllowedOrigins` get 403.
+
 | Area | Endpoints |
 |---|---|
 | Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout` |

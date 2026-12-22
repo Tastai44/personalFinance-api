@@ -53,14 +53,15 @@ public class UsersTests(ApiFactory factory)
     [Fact]
     public async Task ChangePassword_SwitchesPassword_AndEndsSessions()
     {
-        var auth = await _client.AuthenticateAsNewUserAsync();
+        var (auth, refreshToken) = await _client.RegisterWithRefreshTokenAsync();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
         const string newPassword = "a-brand-new-password";
 
         var response = await _client.PutAsJsonAsync(
             "/api/users/me/password", new ChangePasswordRequest(DefaultPassword, newPassword));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, await PostStatusAsync("refresh", new RefreshTokenRequest(auth.RefreshToken)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAuthAsync("refresh", refreshToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, await PostStatusAsync("login", new LoginRequest(auth.User.Email, DefaultPassword)));
         Assert.Equal(HttpStatusCode.OK, await PostStatusAsync("login", new LoginRequest(auth.User.Email, newPassword)));
     }

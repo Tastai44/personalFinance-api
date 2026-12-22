@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.API.Data;
@@ -21,12 +22,13 @@ public sealed class AuthService(
     // cannot use the login form to find out who has an account.
     private const string InvalidCredentials = "Invalid email or password.";
     private const string InvalidRefreshToken = "The refresh token is invalid or has expired. Please log in again.";
+    private const int MaxRefreshTokenLength = 256;
 
     // Verified against when the email is unknown; see LoginAsync.
     private static readonly string DummyPasswordHash =
         new PasswordHasher<User>().HashPassword(null!, Guid.NewGuid().ToString());
 
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
+    public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = User.NormalizeEmail(request.Email);
 
@@ -61,10 +63,10 @@ public sealed class AuthService(
         }
 
         // CreatedAt was set during SaveChanges, so map the user afterwards.
-        return response with { User = UserResponse.FromEntity(user) };
+        return response with { Response = response.Response with { User = UserResponse.FromEntity(user) } };
     }
 
-    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = User.NormalizeEmail(request.Email);
         var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
@@ -100,10 +102,16 @@ public sealed class AuthService(
         return response;
     }
 
-    public async Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, CancellationToken cancellationToken)
+    public async Task<AuthResult> RefreshAsync(string? refreshToken, CancellationToken cancellationToken)
     {
+        // No cookie, or one far longer than any token we issue: not worth a database query.
+        if (!IsPlausibleToken(refreshToken))
+        {
+            throw new UnauthorizedException(InvalidRefreshToken);
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var tokenHash = tokenService.HashRefreshToken(request.RefreshToken);
+        var tokenHash = tokenService.HashRefreshToken(refreshToken);
 
         var current = await db.RefreshTokens
             .AsNoTracking()
@@ -152,10 +160,16 @@ public sealed class AuthService(
         return BuildResponse(current.User, rawToken, replacement);
     }
 
-    public async Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken)
+    public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
     {
+        // Without a token there is no session to end. Still a successful logout.
+        if (!IsPlausibleToken(refreshToken))
+        {
+            return;
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var tokenHash = tokenService.HashRefreshToken(request.RefreshToken);
+        var tokenHash = tokenService.HashRefreshToken(refreshToken);
 
         // Unknown or already revoked tokens update 0 rows. That is still a successful logout.
         await db.RefreshTokens
@@ -171,18 +185,23 @@ public sealed class AuthService(
             .ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, now), cancellationToken);
 
     /// <summary>Adds a new refresh token to the DbContext. The caller must call SaveChangesAsync.</summary>
-    private AuthResponse IssueTokens(User user)
+    private static bool IsPlausibleToken([NotNullWhen(true)] string? refreshToken) =>
+        !string.IsNullOrEmpty(refreshToken) && refreshToken.Length <= MaxRefreshTokenLength;
+
+    private AuthResult IssueTokens(User user)
     {
         var (rawToken, entity) = tokenService.CreateRefreshToken(user.Id);
         db.RefreshTokens.Add(entity);
         return BuildResponse(user, rawToken, entity);
     }
 
-    private AuthResponse BuildResponse(User user, string rawRefreshToken, RefreshToken refreshToken)
+    private AuthResult BuildResponse(User user, string rawRefreshToken, RefreshToken refreshToken)
     {
         var (accessToken, expiresAt) = tokenService.CreateAccessToken(user);
-        return new AuthResponse(
-            accessToken, expiresAt, rawRefreshToken, refreshToken.ExpiresAt, UserResponse.FromEntity(user));
+        return new AuthResult(
+            new AuthResponse(accessToken, expiresAt, UserResponse.FromEntity(user)),
+            rawRefreshToken,
+            refreshToken.ExpiresAt);
     }
 
     private static ConflictException EmailTaken() => new("An account with this email already exists.");

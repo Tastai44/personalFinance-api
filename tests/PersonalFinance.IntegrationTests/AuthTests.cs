@@ -21,8 +21,8 @@ public class AuthTests(ApiFactory factory)
     private Task<HttpResponseMessage> LoginAsync(string email, string password) =>
         _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));
 
-    private Task<HttpResponseMessage> RefreshAsync(string token) =>
-        _client.PostAsJsonAsync("/api/auth/refresh", new RefreshTokenRequest(token));
+    private Task<HttpResponseMessage> RefreshAsync(string? token, string? origin = null) =>
+        _client.PostAuthAsync("refresh", token, origin);
 
     [Fact]
     public async Task Register_Returns201_AndStoresOnlyHashes()
@@ -35,12 +35,118 @@ public class AuthTests(ApiFactory factory)
         var auth = (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
         Assert.Equal(email, auth.User.Email);
         Assert.NotEqual(default, auth.User.CreatedAt);
+        var refreshToken = RefreshTokenFrom(response);
+        Assert.False(string.IsNullOrEmpty(refreshToken));
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var user = await db.Users.Include(u => u.RefreshTokens).SingleAsync(u => u.Id == auth.User.Id);
         Assert.DoesNotContain(DefaultPassword, user.PasswordHash);
-        Assert.NotEqual(auth.RefreshToken, Assert.Single(user.RefreshTokens).TokenHash);
+        Assert.NotEqual(refreshToken, Assert.Single(user.RefreshTokens).TokenHash);
+    }
+
+    [Theory]
+    [InlineData("register")]
+    [InlineData("login")]
+    public async Task RefreshToken_IsOnlyInAProtectedCookie_NeverInTheBody(string action)
+    {
+        var email = UniqueEmail();
+        var response = action == "register"
+            ? await _client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, DefaultPassword, "Test User", "AUD"))
+            : await LoginAsync((await _client.RegisterAsync()).User.Email, DefaultPassword);
+
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("refreshToken", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(RefreshTokenFrom(response)!, body);
+
+        var cookie = RefreshCookieHeader(response)!.ToLowerInvariant();
+        Assert.Contains("httponly", cookie);
+        Assert.Contains("secure", cookie);
+        Assert.Contains("samesite=strict", cookie);
+        Assert.Contains("path=/api/auth", cookie);
+        Assert.Contains("expires=", cookie);
+    }
+
+    [Fact]
+    public async Task BrowserLikeClient_StaysLoggedIn_ThroughTheCookieAlone()
+    {
+        // Stores cookies and sends them back like a browser. Secure cookies need https.
+        var browser = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        await browser.RegisterAsync();
+
+        var refreshed = await browser.PostAsync("/api/auth/refresh", null);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var auth = (await refreshed.Content.ReadFromJsonAsync<AuthResponse>())!;
+
+        var logout = await browser.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Contains("expires=thu, 01 jan 1970", RefreshCookieHeader(logout)!.ToLowerInvariant());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.PostAsync("/api/auth/refresh", null)).StatusCode);
+        Assert.NotEmpty(auth.AccessToken);
+    }
+
+    [Fact]
+    public async Task Refresh_WithoutCookie_Returns401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_OverlongCookie_Returns401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(new string('a', 300))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("refresh")]
+    [InlineData("logout")]
+    [InlineData("login")]
+    public async Task CookieEndpoints_FromAnUntrustedWebsite_Return403(string action)
+    {
+        var (_, refreshToken) = await _client.RegisterWithRefreshTokenAsync();
+
+        var response = await _client.PostAuthAsync(action, refreshToken, origin: "https://evil.example");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        // The token was not used up: the real site can still refresh with it.
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(refreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_FromAConfiguredOrigin_Works()
+    {
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Cors:AllowedOrigins:0", "https://app.example.com"));
+        var client = app.CreateClient();
+        var (_, refreshToken) = await client.RegisterWithRefreshTokenAsync();
+
+        var response = await client.PostAuthAsync("refresh", refreshToken, origin: "https://app.example.com");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cors_AllowsCredentials_ForAConfiguredOriginOnly()
+    {
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Cors:AllowedOrigins:0", "https://app.example.com"));
+        var client = app.CreateClient();
+
+        async Task<HttpResponseMessage> PreflightFrom(string origin)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Options, "/api/auth/refresh");
+            request.Headers.Add("Origin", origin);
+            request.Headers.Add("Access-Control-Request-Method", "POST");
+            return await client.SendAsync(request);
+        }
+
+        var trusted = await PreflightFrom("https://app.example.com");
+        Assert.Equal("https://app.example.com", trusted.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal("true", trusted.Headers.GetValues("Access-Control-Allow-Credentials").Single());
+
+        var untrusted = await PreflightFrom("https://evil.example");
+        Assert.False(untrusted.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -119,24 +225,25 @@ public class AuthTests(ApiFactory factory)
     [Fact]
     public async Task Refresh_RotatesToken_AndReplayRevokesEverySession()
     {
-        var auth = await _client.RegisterAsync();
+        var (_, original) = await _client.RegisterWithRefreshTokenAsync();
 
-        var first = await RefreshAsync(auth.RefreshToken);
+        var first = await RefreshAsync(original);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        var rotated = (await first.Content.ReadFromJsonAsync<AuthResponse>())!;
-        Assert.NotEqual(auth.RefreshToken, rotated.RefreshToken);
+        var rotated = RefreshTokenFrom(first);
+        Assert.False(string.IsNullOrEmpty(rotated));
+        Assert.NotEqual(original, rotated);
 
         // Replaying the used token fails, and also kills the token that replaced it.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(auth.RefreshToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(rotated.RefreshToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(original)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(rotated)).StatusCode);
     }
 
     [Fact]
     public async Task Refresh_SameTokenConcurrently_SucceedsAtMostOnce()
     {
-        var auth = await _client.RegisterAsync();
+        var (_, refreshToken) = await _client.RegisterWithRefreshTokenAsync();
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(auth.RefreshToken)));
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(refreshToken)));
 
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.Unauthorized));
@@ -145,7 +252,7 @@ public class AuthTests(ApiFactory factory)
     [Fact]
     public async Task Refresh_ExpiredToken_Returns401()
     {
-        var auth = await _client.RegisterAsync();
+        var (auth, refreshToken) = await _client.RegisterWithRefreshTokenAsync();
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -153,18 +260,25 @@ public class AuthTests(ApiFactory factory)
                 .ExecuteUpdateAsync(set => set.SetProperty(t => t.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
         }
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(auth.RefreshToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(refreshToken)).StatusCode);
     }
 
     [Fact]
-    public async Task Logout_RevokesRefreshToken()
+    public async Task Logout_RevokesRefreshToken_AndDeletesTheCookie()
     {
-        var auth = await _client.RegisterAsync();
+        var (_, refreshToken) = await _client.RegisterWithRefreshTokenAsync();
 
-        var logout = await _client.PostAsJsonAsync("/api/auth/logout", new RefreshTokenRequest(auth.RefreshToken));
+        var logout = await _client.PostAuthAsync("logout", refreshToken);
 
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(auth.RefreshToken)).StatusCode);
+        Assert.Equal("", RefreshTokenFrom(logout));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(refreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_WithoutCookie_Returns204()
+    {
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAuthAsync("logout", null)).StatusCode);
     }
 
     [Fact]

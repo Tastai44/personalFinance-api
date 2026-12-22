@@ -65,3 +65,10 @@ Authorization: Bearer {{auth.response.body.$.accessToken}}
 ### 9. Everyday 710, Savings 200, net worth 910
 GET {{host}}/api/reports/account-balances
 Authorization: Bearer {{auth.response.body.$.accessToken}}
+
+### 10. New access token. The refresh token travels in the refresh_token cookie that
+# register/login set; both clients send stored cookies back automatically.
+POST {{host}}/api/auth/refresh
+
+### 11. Log out: revokes the refresh token and deletes the cookie
+POST {{host}}/api/auth/logout
