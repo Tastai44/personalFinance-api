@@ -276,6 +276,18 @@ public class AuthTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Refresh_AfterLogout_DoesNotEndOtherSessions()
+    {
+        var (auth, loggedOut) = await _client.RegisterWithRefreshTokenAsync();
+        var otherSession = RefreshTokenFrom(await LoginAsync(auth.User.Email, DefaultPassword));
+        await _client.PostAuthAsync("logout", loggedOut);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(loggedOut)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(otherSession)).StatusCode);
+    }
+
+    [Fact]
     public async Task Logout_WithoutCookie_Returns204()
     {
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAuthAsync("logout", null)).StatusCode);

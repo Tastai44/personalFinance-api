@@ -67,6 +67,21 @@ public class UsersTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task ChangePassword_OldSessionOfAnotherDevice_DoesNotEndTheNewSession()
+    {
+        var (auth, otherDevice) = await _client.RegisterWithRefreshTokenAsync();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        const string newPassword = "a-brand-new-password";
+        await _client.PutAsJsonAsync("/api/users/me/password", new ChangePasswordRequest(DefaultPassword, newPassword));
+        var login = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(auth.User.Email, newPassword));
+
+        // The other device does not know about the change and refreshes as usual.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAuthAsync("refresh", otherDevice)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAuthAsync("refresh", RefreshTokenFrom(login))).StatusCode);
+    }
+
+    [Fact]
     public async Task ChangePassword_WrongCurrentPassword_Returns400()
     {
         await _client.AuthenticateAsNewUserAsync();

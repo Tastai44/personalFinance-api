@@ -125,10 +125,16 @@ public sealed class AuthService(
 
         if (current.RevokedAt is not null)
         {
-            // A token that was already used or revoked is being replayed. Either the client has a
+            // Already exchanged for a newer token, so two parties hold it. Either the client has a
             // bug or the token was stolen; we cannot tell which, so end every session.
-            logger.LogWarning("Revoked refresh token replayed for user {UserId}; revoking all sessions", current.UserId);
-            await RevokeAllAsync(db, current.UserId, now, cancellationToken);
+            // A token revoked by logout or a password change has no replacement. Seeing it again is
+            // normal: another device has not noticed yet. It is refused, but other sessions go on.
+            if (current.ReplacedByTokenId is not null)
+            {
+                logger.LogWarning("Used refresh token replayed for user {UserId}; revoking all sessions", current.UserId);
+                await RevokeAllAsync(db, current.UserId, now, cancellationToken);
+            }
+
             throw new UnauthorizedException(InvalidRefreshToken);
         }
 
