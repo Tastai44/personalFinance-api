@@ -13,6 +13,7 @@ services:
     # Not /health: Render restarts a failing service, which would not repair a database outage.
     healthCheckPath: /health/live
     envVars:
+      # Use the limited finance_app login, not postgres. See "Database login" in docs/DEPLOYMENT.md.
       - key: ConnectionStrings__DefaultConnection
         sync: false
       # Render creates a random key once and keeps it.

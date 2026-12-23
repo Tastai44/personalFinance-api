@@ -17,7 +17,7 @@ Set these as environment variables or secrets on the host. Two underscores mean 
 
 | Variable | Required | Value |
 |---|---|---|
-| `ConnectionStrings__DefaultConnection` | yes | Supabase **session pooler** (port 5432), in Npgsql format; see the README |
+| `ConnectionStrings__DefaultConnection` | yes | Supabase **session pooler** (port 5432) with the limited `finance_app` login; see [Database login](#database-login-for-the-api) |
 | `Jwt__SigningKey` | yes | A new random secret of 32+ characters. **Not** the one from development |
 | `ReverseProxy__ProxyCount` | usually `1` | How many proxies are in front of the app. Leave at `0` only if clients connect directly |
 | `AllowedHosts` | recommended | Your domain, e.g. `api.example.com`. If health checks then fail with 400, the host probes by IP address: add that name too, separated by `;` |
@@ -31,6 +31,27 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 ```
 
 Changing the key later makes every current access token invalid. Clients recover by refreshing.
+
+### Database login for the API
+
+The API should not use the `postgres` login, which can change and drop tables. Give it its own, once:
+
+1. Apply the migrations with the `postgres` login (section 4, step 4). The tables must exist first.
+2. Generate a password of letters and digits, so that it needs no escaping in a connection string:
+   ```powershell
+   $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
+   ```
+3. Paste `deploy/create-app-role.sql` into the Supabase SQL editor, put the password in, and run it. The result should
+   be `true, false, false`. Then delete the query from the editor, because it contains the password.
+4. Give the API this connection string:
+   ```text
+   Host=aws-0-<region>.pooler.supabase.com;Port=5432;Database=postgres;Username=finance_app.<project-ref>;Password=<that password>;SSL Mode=Require;Maximum Pool Size=10
+   ```
+
+`Maximum Pool Size` keeps the API below the pooler's connection limit; check yours in the Supabase database settings.
+Never give the API's host the `postgres` password. Only migrations need it, and they run from your computer.
+
+### Web app and API on the same site
 
 **Put the web app and the API on the same site.** The refresh token is a `SameSite=Strict` cookie, so
 browsers send it only when both share a registrable domain: `app.example.com` with `api.example.com` works,
@@ -80,7 +101,6 @@ Redeploy the previous API image. Do not run a migration's `Down`: it can delete 
 ## 5. Recommended for production
 
 - **Separate Supabase projects** for development and production.
-- **A limited database login** for the API: `deploy/create-app-role.sql`. With the pooler, its username is `finance_app.<project-ref>`.
 - **Verify the database certificate.** `SSL Mode=Require` encrypts but does not check who answers. Download the
   certificate from the Supabase database settings, make it available to the container, and use
   `SSL Mode=VerifyFull;Root Certificate=/path/to/certificate.crt`.

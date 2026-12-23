@@ -232,6 +232,9 @@ to Npgsql format:
 Host=aws-0-<region>.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.<project-ref>;Password=<db-password>;SSL Mode=Require
 ```
 
+This `postgres` login is for migrations. The deployed API should use the limited
+[`finance_app` login](docs/DEPLOYMENT.md#database-login-for-the-api).
+
 Use the **session** pooler (port 5432). The transaction pooler (6543) breaks prepared statements, and the direct host is
 IPv6-only, which many networks do not support.
 
