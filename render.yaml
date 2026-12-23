@@ -1,0 +1,30 @@
+# Render Blueprint: in Render, choose New > Blueprint and pick this repository.
+# Render asks for every value marked "sync: false". Never write secrets in this file.
+services:
+  - type: web
+    name: personal-finance-api
+    runtime: docker
+    plan: free
+    # Cannot be changed later. Use the region closest to the Supabase project.
+    region: singapore
+    branch: main
+    # Deploy by hand, after applying migrations. See docs/DEPLOYMENT.md, step 4.
+    autoDeployTrigger: "off"
+    # Not /health: Render restarts a failing service, which would not repair a database outage.
+    healthCheckPath: /health/live
+    envVars:
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      # Render creates a random key once and keeps it.
+      - key: Jwt__SigningKey
+        generateValue: true
+      # The web app's exact origin, such as https://my-app.vercel.app
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      # Check after the first deploy; see "Check ProxyCount" in docs/DEPLOYMENT.md.
+      - key: ReverseProxy__ProxyCount
+        value: "1"
+      - key: PORT
+        value: "8080"
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "8080"
